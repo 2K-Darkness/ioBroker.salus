@@ -30,7 +30,7 @@
     "@iobroker/adapter-core": "^3.4.3"
   },
   "devDependencies": {
-    "@iobroker/testing": "^6.3.2"
+    "@iobroker/testing": "^6.3.4"
   },
   "engines": {
     "node": ">=22.0.0"
