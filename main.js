@@ -7,7 +7,7 @@ class SalusIt600Adapter extends utils.Adapter {
     constructor(options) {
         super({
             ...options,
-            name: 'salus'
+            name: 'salus',
         });
 
         this.gateway = null;
@@ -39,7 +39,7 @@ class SalusIt600Adapter extends utils.Adapter {
         this.gateway = new SalusGateway({
             host: host,
             euid: euid,
-            log: this.log
+            log: this.log,
         });
 
         // Subscribe to writable control states
@@ -71,7 +71,9 @@ class SalusIt600Adapter extends utils.Adapter {
     }
 
     async pollGateway() {
-        if (!this.gateway) return;
+        if (!this.gateway) {
+            return;
+        }
 
         try {
             this.log.debug('Polling data from Salus Gateway...');
@@ -92,9 +94,9 @@ class SalusIt600Adapter extends utils.Adapter {
                 await this.setObjectNotExistsAsync('thermostats', {
                     type: 'folder',
                     common: {
-                        name: 'Thermostats'
+                        name: 'Thermostats',
                     },
-                    native: {}
+                    native: {},
                 });
                 this.knownObjects.add('thermostats');
             }
@@ -103,19 +105,23 @@ class SalusIt600Adapter extends utils.Adapter {
                 await this.setObjectNotExistsAsync('wiringCenters', {
                     type: 'folder',
                     common: {
-                        name: 'Wiring Centers'
+                        name: 'Wiring Centers',
                     },
-                    native: {}
+                    native: {},
                 });
                 this.knownObjects.add('wiringCenters');
             }
 
             for (const item of response.id) {
-                if (!item || !item.data) continue;
+                if (!item || !item.data) {
+                    continue;
+                }
 
                 const devData = item.data;
                 const rawUniId = devData.UniID;
-                if (!rawUniId) continue;
+                if (!rawUniId) {
+                    continue;
+                }
                 const uniId = String(rawUniId).replace(this.FORBIDDEN_CHARS || /[^a-zA-Z0-9_-]/g, '_');
 
                 // Cache device data descriptor for write commands
@@ -127,11 +133,12 @@ class SalusIt600Adapter extends utils.Adapter {
                 let deviceName = '';
                 if (item.sZDO && item.sZDO.DeviceName) {
                     try {
-                        const parsed = typeof item.sZDO.DeviceName === 'string'
-                            ? JSON.parse(item.sZDO.DeviceName)
-                            : item.sZDO.DeviceName;
+                        const parsed =
+                            typeof item.sZDO.DeviceName === 'string'
+                                ? JSON.parse(item.sZDO.DeviceName)
+                                : item.sZDO.DeviceName;
                         deviceName = parsed.deviceName || '';
-                    } catch (e) {
+                    } catch {
                         deviceName = item.sZDO.DeviceName;
                     }
                 }
@@ -142,26 +149,41 @@ class SalusIt600Adapter extends utils.Adapter {
                 const firmware = item.sZDO?.FirmwareVersion || item.sOTA?.OTAFirmwareVersion_d || '';
                 const isOnline = item.sZDOInfo?.OnlineStatus_i === 1;
 
-                // 1. Thermostats (sIT600TH)
                 if (item.sIT600TH) {
+                    // 1. Thermostats (sIT600TH)
                     thermostatCount++;
                     await this.processThermostat(uniId, deviceName, model, firmware, isOnline, item.sIT600TH, devData);
-                }
-                // 2. Wiring Centers for underfloor heating (sIT600WC / it600WC)
-                else if (item.sIT600WC || model === 'it600WC') {
+                } else if (item.sIT600WC || model === 'it600WC') {
+                    // 2. Wiring Centers for underfloor heating (sIT600WC / it600WC)
                     wiringCenterCount++;
-                    await this.processWiringCenter(uniId, deviceName, model, firmware, isOnline, item.sIT600WC, item.sIT600I, devData);
-                }
-                // 3. Salus Gateway Device (sGateway)
-                else if (item.sGateway) {
-                    await this.processGatewayDevice(item.sGateway, firmware, isOnline);
+                    await this.processWiringCenter(
+                        uniId,
+                        deviceName,
+                        model,
+                        firmware,
+                        isOnline,
+                        item.sIT600WC,
+                        item.sIT600I,
+                        devData,
+                    );
+                } else if (item.sGateway) {
+                    // 3. Salus Gateway Device (sGateway)
+                    await this.processGatewayDevice(item.sGateway, firmware);
                 }
             }
 
-            this.log.debug(`Poll complete: ${thermostatCount} Thermostats, ${wiringCenterCount} Wiring Centers updated.`);
+            this.log.debug(
+                `Poll complete: ${thermostatCount} Thermostats, ${wiringCenterCount} Wiring Centers updated.`,
+            );
         } catch (err) {
             this.log.error(`Failed to poll Salus Gateway: ${err.message}`);
             await this.setStateAsync('info.connection', { val: false, ack: true });
+            if (this.knownObjects.has('gateway.online')) {
+                await this.setStateAsync('gateway.online', { val: false, ack: true });
+            }
+            if (this.knownObjects.has('gateway.unreachable')) {
+                await this.setStateAsync('gateway.unreachable', { val: true, ack: true });
+            }
         }
     }
 
@@ -175,31 +197,48 @@ class SalusIt600Adapter extends utils.Adapter {
                 type: 'channel',
                 common: {
                     name: displayName,
-                    role: 'thermostat'
+                    role: 'thermostat',
                 },
                 native: {
                     deviceData: devData,
                     uniId: uniId,
-                    model: model
-                }
+                    model: model,
+                },
             });
             this.knownObjects.add(channelId);
         }
 
         // 1. Current Temperature
         const currentTemp = th.LocalTemperature_x100 !== undefined ? th.LocalTemperature_x100 / 100 : null;
-        await this.ensureState(`${channelId}.currentTemperature`, 'Current Temperature', 'number', 'value.temperature', '°C', true, false);
+        await this.ensureState(
+            `${channelId}.currentTemperature`,
+            'Current Temperature',
+            'number',
+            'value.temperature',
+            '°C',
+            true,
+            false,
+        );
         if (currentTemp !== null) {
             await this.setStateAsync(`${channelId}.currentTemperature`, { val: currentTemp, ack: true });
         }
 
         // 2. Target Temperature
         const targetTemp = th.HeatingSetpoint_x100 !== undefined ? th.HeatingSetpoint_x100 / 100 : null;
-        await this.ensureState(`${channelId}.targetTemperature`, 'Target Temperature', 'number', 'level.temperature', '°C', true, true, {
-            min: 5,
-            max: 35,
-            step: 0.5
-        });
+        await this.ensureState(
+            `${channelId}.targetTemperature`,
+            'Target Temperature',
+            'number',
+            'level.temperature',
+            '°C',
+            true,
+            true,
+            {
+                min: 5,
+                max: 35,
+                step: 0.5,
+            },
+        );
         if (targetTemp !== null) {
             await this.setStateAsync(`${channelId}.targetTemperature`, { val: targetTemp, ack: true });
         }
@@ -208,16 +247,33 @@ class SalusIt600Adapter extends utils.Adapter {
         if (th.SunnySetpoint_x100 !== undefined && th.SunnySetpoint_x100 !== null) {
             // SunnySetpoint_x100 is e.g. 58 representing 58%
             const humidity = th.SunnySetpoint_x100;
-            await this.ensureState(`${channelId}.humidity`, 'Relative Humidity', 'number', 'value.humidity', '%', true, false, {
-                min: 0,
-                max: 100
-            });
+            await this.ensureState(
+                `${channelId}.humidity`,
+                'Relative Humidity',
+                'number',
+                'value.humidity',
+                '%',
+                true,
+                false,
+                {
+                    min: 0,
+                    max: 100,
+                },
+            );
             await this.setStateAsync(`${channelId}.humidity`, { val: humidity, ack: true });
         }
 
         // 4. Heating Active (RunningState % 2 !== 0 => heating active)
-        const isHeating = th.RunningState !== undefined ? (th.RunningState % 2 !== 0) : false;
-        await this.ensureState(`${channelId}.heating`, 'Heating Active', 'boolean', 'indicator.working', '', true, false);
+        const isHeating = th.RunningState !== undefined ? th.RunningState % 2 !== 0 : false;
+        await this.ensureState(
+            `${channelId}.heating`,
+            'Heating Active',
+            'boolean',
+            'indicator.working',
+            '',
+            true,
+            false,
+        );
         await this.setStateAsync(`${channelId}.heating`, { val: isHeating, ack: true });
 
         // 5. Running State (raw value)
@@ -229,13 +285,22 @@ class SalusIt600Adapter extends utils.Adapter {
         // 6. Hold Type / Operating Mode
         // 0: Schedule / Auto, 2: Permanent Hold, 7: Off / Standby
         if (th.HoldType !== undefined) {
-            await this.ensureState(`${channelId}.holdType`, 'Operating Mode / Hold Type', 'number', 'level.mode.thermostat', '', true, true, {
-                states: {
-                    0: 'Follow Schedule / Auto',
-                    2: 'Permanent Hold',
-                    7: 'Off / Standby'
-                }
-            });
+            await this.ensureState(
+                `${channelId}.holdType`,
+                'Operating Mode / Hold Type',
+                'number',
+                'level.mode.thermostat',
+                '',
+                true,
+                true,
+                {
+                    states: {
+                        0: 'Follow Schedule / Auto',
+                        2: 'Permanent Hold',
+                        7: 'Off / Standby',
+                    },
+                },
+            );
             await this.setStateAsync(`${channelId}.holdType`, { val: th.HoldType, ack: true });
         }
 
@@ -244,16 +309,24 @@ class SalusIt600Adapter extends utils.Adapter {
         await this.ensureState(`${channelId}.locked`, 'Keypad Lock', 'boolean', 'switch.lock', '', true, true);
         await this.setStateAsync(`${channelId}.locked`, { val: isLocked, ack: true });
 
-        // 8. Device Online
-        await this.ensureState(`${channelId}.online`, 'Online Status', 'boolean', 'indicator.reachable', '', true, false);
-        await this.setStateAsync(`${channelId}.online`, { val: isOnline, ack: true });
+        // 8. Device Online & Unreachable
+        await this.updateReachability(channelId, isOnline);
 
         // 9. Battery Level (if battery powered)
         if (th.BatteryLevel && th.BatteryLevel > 0) {
-            await this.ensureState(`${channelId}.battery`, 'Battery Level', 'number', 'value.battery', '%', true, false, {
-                min: 0,
-                max: 100
-            });
+            await this.ensureState(
+                `${channelId}.battery`,
+                'Battery Level',
+                'number',
+                'value.battery',
+                '%',
+                true,
+                false,
+                {
+                    min: 0,
+                    max: 100,
+                },
+            );
             await this.setStateAsync(`${channelId}.battery`, { val: th.BatteryLevel, ack: true });
         }
 
@@ -262,7 +335,15 @@ class SalusIt600Adapter extends utils.Adapter {
         await this.setStateAsync(`${channelId}.model`, { val: model, ack: true });
 
         if (firmware) {
-            await this.ensureState(`${channelId}.firmware`, 'Firmware Version', 'string', 'info.firmware', '', true, false);
+            await this.ensureState(
+                `${channelId}.firmware`,
+                'Firmware Version',
+                'string',
+                'info.firmware',
+                '',
+                true,
+                false,
+            );
             await this.setStateAsync(`${channelId}.firmware`, { val: String(firmware), ack: true });
         }
     }
@@ -276,20 +357,19 @@ class SalusIt600Adapter extends utils.Adapter {
                 type: 'channel',
                 common: {
                     name: displayName,
-                    role: 'heating'
+                    role: 'heating',
                 },
                 native: {
                     deviceData: devData,
                     uniId: uniId,
-                    model: model
-                }
+                    model: model,
+                },
             });
             this.knownObjects.add(channelId);
         }
 
-        // Online Status
-        await this.ensureState(`${channelId}.online`, 'Online Status', 'boolean', 'indicator.reachable', '', true, false);
-        await this.setStateAsync(`${channelId}.online`, { val: isOnline, ack: true });
+        // Online Status & Unreachable
+        await this.updateReachability(channelId, isOnline);
 
         // Error code
         const errorCode = wc?.ErrorCodeWC_d || '0000';
@@ -297,12 +377,28 @@ class SalusIt600Adapter extends utils.Adapter {
         await this.setStateAsync(`${channelId}.errorCode`, { val: errorCode, ack: true });
 
         const hasError = errorCode !== '0000';
-        await this.ensureState(`${channelId}.hasError`, 'Fault Indicator', 'boolean', 'indicator.alarm', '', true, false);
+        await this.ensureState(
+            `${channelId}.hasError`,
+            'Fault Indicator',
+            'boolean',
+            'indicator.alarm',
+            '',
+            true,
+            false,
+        );
         await this.setStateAsync(`${channelId}.hasError`, { val: hasError, ack: true });
 
         // Firmware
         if (firmware) {
-            await this.ensureState(`${channelId}.firmware`, 'Firmware Version', 'string', 'info.firmware', '', true, false);
+            await this.ensureState(
+                `${channelId}.firmware`,
+                'Firmware Version',
+                'string',
+                'info.firmware',
+                '',
+                true,
+                false,
+            );
             await this.setStateAsync(`${channelId}.firmware`, { val: String(firmware), ack: true });
         }
 
@@ -313,7 +409,7 @@ class SalusIt600Adapter extends utils.Adapter {
         }
     }
 
-    async processGatewayDevice(gw, firmware, isOnline) {
+    async processGatewayDevice(gw, firmware) {
         const deviceId = 'gateway';
 
         if (!this.knownObjects.has(deviceId)) {
@@ -321,9 +417,9 @@ class SalusIt600Adapter extends utils.Adapter {
                 type: 'device',
                 common: {
                     name: 'Salus Gateway (UGE600)',
-                    role: 'info'
+                    role: 'info',
                 },
-                native: {}
+                native: {},
             });
             this.knownObjects.add(deviceId);
         }
@@ -339,12 +435,43 @@ class SalusIt600Adapter extends utils.Adapter {
         await this.setStateAsync(`${deviceId}.model`, { val: model, ack: true });
 
         if (firmware) {
-            await this.ensureState(`${deviceId}.firmware`, 'Gateway Firmware', 'string', 'info.firmware', '', true, false);
+            await this.ensureState(
+                `${deviceId}.firmware`,
+                'Gateway Firmware',
+                'string',
+                'info.firmware',
+                '',
+                true,
+                false,
+            );
             await this.setStateAsync(`${deviceId}.firmware`, { val: String(firmware), ack: true });
         }
 
-        await this.ensureState(`${deviceId}.online`, 'Gateway Online', 'boolean', 'indicator.reachable', '', true, false);
-        await this.setStateAsync(`${deviceId}.online`, { val: true, ack: true });
+        await this.updateReachability(deviceId, true, 'Gateway Online', 'Gateway Unreachable');
+    }
+
+    /**
+     * Update both the legacy `online` (`indicator.reachable`) and `unreachable` (`indicator.maintenance.unreach`) states.
+     *
+     * @param {string} prefix - Object channel or device prefix
+     * @param {boolean} isOnline - Whether the device is reachable
+     * @param {string} [onlineName] - Display name for the online state
+     * @param {string} [unreachName] - Display name for the unreachable state
+     */
+    async updateReachability(prefix, isOnline, onlineName = 'Online Status', unreachName = 'Device Unreachable') {
+        await this.ensureState(`${prefix}.online`, onlineName, 'boolean', 'indicator.reachable', '', true, false);
+        await this.setStateAsync(`${prefix}.online`, { val: isOnline, ack: true });
+
+        await this.ensureState(
+            `${prefix}.unreachable`,
+            unreachName,
+            'boolean',
+            'indicator.maintenance.unreach',
+            '',
+            true,
+            false,
+        );
+        await this.setStateAsync(`${prefix}.unreachable`, { val: !isOnline, ack: true });
     }
 
     async ensureState(id, name, type, role, unit, read, write, extra = {}) {
@@ -361,9 +488,9 @@ class SalusIt600Adapter extends utils.Adapter {
                 unit: unit || undefined,
                 read: read,
                 write: write,
-                ...extra
+                ...extra,
             },
-            native: {}
+            native: {},
         });
 
         this.knownObjects.add(id);
@@ -381,10 +508,9 @@ class SalusIt600Adapter extends utils.Adapter {
             return;
         }
 
-        // Match: salus-it600.0.thermostats.<uniId>.<param>
-        const parts = id.split('.');
+        // Match: salus.0.thermostats.<uniId>.<param>
         const adapterPrefix = `${this.name}.${this.instance}`;
-        const relativeId = id.startsWith(adapterPrefix + '.') ? id.slice(adapterPrefix.length + 1) : id;
+        const relativeId = id.startsWith(`${adapterPrefix}.`) ? id.slice(adapterPrefix.length + 1) : id;
         const segments = relativeId.split('.');
 
         if (segments[0] === 'thermostats' && segments.length === 3) {
@@ -438,7 +564,7 @@ class SalusIt600Adapter extends utils.Adapter {
             this.setState('info.connection', { val: false, ack: true });
             this.log.info('Salus iT600 adapter stopped.');
             callback();
-        } catch (e) {
+        } catch {
             callback();
         }
     }
@@ -446,7 +572,7 @@ class SalusIt600Adapter extends utils.Adapter {
 
 if (require.main !== module) {
     // Export the constructor in compact mode
-    module.exports = (options) => new SalusIt600Adapter(options);
+    module.exports = options => new SalusIt600Adapter(options);
 } else {
     // Start instance directly
     new SalusIt600Adapter();

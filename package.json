@@ -1,6 +1,6 @@
 {
   "name": "iobroker.salus",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "ioBroker adapter for Salus Smart Home & iT600 heating systems (UGE600 gateway)",
   "author": "2K-Darkness <2K-Darkness@gmx.de>",
   "contributors": [],
@@ -26,16 +26,26 @@
     "url": "https://github.com/2K-Darkness/ioBroker.salus/issues"
   },
   "main": "main.js",
+  "files": [
+    "admin/",
+    "lib/",
+    "io-package.json",
+    "main.js"
+  ],
   "dependencies": {
     "@iobroker/adapter-core": "^3.4.3"
   },
   "devDependencies": {
-    "@iobroker/testing": "^6.3.2"
+    "@iobroker/eslint-config": "^2.3.4",
+    "@iobroker/testing": "^6.3.6",
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.3"
   },
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
+    "lint": "eslint .",
     "test:package": "mocha test/package --exit",
     "test:integration": "mocha test/integration --exit",
     "test": "npm run test:package",

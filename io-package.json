@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "salus",
-    "version": "0.1.9",
+    "version": "0.1.10",
     "news": {
+      "0.1.10": {
+        "en": "Add unreachable states (indicator.maintenance.unreach), update testing dependencies, and configure ESLint",
+        "de": "Unreachable-Zustände (indicator.maintenance.unreach) ergänzt, Test-Abhängigkeiten aktualisiert und ESLint konfiguriert",
+        "ru": "Добавлены состояния недоступности (indicator.maintenance.unreach), обновлены тестовые зависимости и настроен ESLint",
+        "pt": "Adicionados estados unreachable (indicator.maintenance.unreach), atualizadas dependências de teste e configurado o ESLint",
+        "nl": "Unreachable-statussen (indicator.maintenance.unreach) toegevoegd, testafhankelijkheden bijgewerkt en ESLint geconfigureerd",
+        "fr": "Ajout des états unreachable (indicator.maintenance.unreach), mise à jour des dépendances de test et configuration d ESLint",
+        "it": "Aggiunti stati unreachable (indicator.maintenance.unreach), aggiornate le dipendenze di test e configurato ESLint",
+        "es": "Se agregaron estados unreachable (indicator.maintenance.unreach), se actualizaron las dependencias de prueba y se configuró ESLint",
+        "pl": "Dodano stany unreachable (indicator.maintenance.unreach), zaktualizowano zależności testowe i skonfigurowano ESLint",
+        "uk": "Додано стани unreachable (indicator.maintenance.unreach), оновлено тестові залежності та налаштовано ESLint",
+        "zh-cn": "添加不可达状态 (indicator.maintenance.unreach)，更新测试依赖项并配置 ESLint"
+      },
       "0.1.9": {
         "en": "Repository builder compliance: prune old news entries and remove unpublished 0.1.7",
         "de": "Repository-Builder-Konformität: News-Bereich aufgeräumt und unveröffentlichte 0.1.7 entfernt",
